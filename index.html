@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>定期定額回測：0050、VOO、VT、QQQ、QQQM</title>
+    <meta name="description" content="0050、VOO、VT、QQQ、QQQM 每月投入 5～20 年的回測、組合比較、補齊期、未來情境與 GK 退休提領試算。研究參考，不是投資建議。" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%93%88%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="style.css" />
+    <script>
+      // 外觀：先套用存下的選擇，避免閃一下
+      try {
+        const t = localStorage.getItem('dca-theme')
+        if (t) document.documentElement.dataset.theme = t
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <main class="page">
+      <header class="top">
+        <div class="row">
+          <h1>定期定額回測</h1>
+          <button type="button" id="theme" class="ghost" aria-label="切換淺色／深色">☾</button>
+        </div>
+        <p class="lead">
+          0050、VOO、VT、QQQ、QQQM 每月投入的回測，以及怎麼搭配、未來可能累積多少、退休後怎麼領。近 10 年每月 2.5 萬：只買 0050 期末
+          <b data-bt="0050|10|value_wan|wan">—</b>、最大回落 <b data-bt="0050|10|max_drawdown|pct0">—</b>；0050 一半、美股一半的參考組合期末
+          <b data-bt="參考組合 50/30/20|10|value_wan|wan">—</b>、最大回落 <b data-bt="參考組合 50/30/20|10|max_drawdown|pct0">—</b>。少賺一點，換到跌得比較淺。
+        </p>
+        <nav class="jump" aria-label="頁內導覽">
+          <a href="#settings">我的設定</a><a href="#catchup">補齊進度</a><a href="#backtest">回測</a><a href="#risk">報酬與跌幅</a><a href="#future">未來情境</a><a href="#retire">退休提領</a><a href="#steps">怎麼做</a>
+        </nav>
+      </header>
+
+      <p id="load-error" class="card error" hidden>資料載入失敗，請重新整理頁面。</p>
+
+      <article id="settings" class="card">
+        <div class="row">
+          <h2>我的設定</h2>
+          <span class="save" aria-live="polite"><span data-save="saved" hidden>已存在這個瀏覽器</span><span data-save="failed" class="error" hidden>瀏覽器不允許儲存，這次還是可以用，只是不會記住</span></span>
+        </div>
+        <p class="hint">改了就會存在這個瀏覽器，下次打開還在；換電腦或瀏覽器要重新填。資料不會傳到任何地方。</p>
+
+        <div class="form two">
+          <label class="field wide">
+            <span class="label">每月投入</span>
+            <span class="inline">
+              <input id="in-monthly" type="number" min="1000" max="200000" step="1000" inputmode="numeric" aria-label="每月投入（元）" />
+              <span>元</span>
+              <input id="in-monthly-range" class="range" type="range" min="5000" max="50000" step="1000" aria-label="每月投入滑桿" />
+            </span>
+          </label>
+          <label class="field">
+            <span class="label">目前 0050 市值（元）</span>
+            <input id="in-hold0050" type="number" min="0" step="1000" inputmode="numeric" />
+          </label>
+          <label class="field">
+            <span class="label">目前美股市值（VOO、QQQM、VT 合計，元）</span>
+            <input id="in-holdUS" type="number" min="0" step="1000" inputmode="numeric" />
+          </label>
+        </div>
+
+        <div class="weights">
+          <div class="row">
+            <span id="weights-label" class="label">目標比例</span>
+            <button type="button" id="btn-lock" class="ghost" aria-pressed="true"></button>
+          </div>
+          <div class="wgrid" role="group" aria-labelledby="weights-label">
+            <label class="wbox" data-color="0"><span class="name">0050</span><select id="in-w0050"></select></label>
+            <label class="wbox" data-color="1"><span class="name">VOO</span><select id="in-wVOO"></select></label>
+            <label class="wbox" data-color="3"><span class="name">VT</span><select id="in-wVT"></select></label>
+            <label class="wbox" data-color="2"><span class="name">QQQM</span><select id="in-wQQQM"></select></label>
+          </div>
+          <p id="wnote" class="hint tight"></p>
+        </div>
+
+        <div class="month">
+          <h3>這個月怎麼扣（<span id="phase">—</span>）</h3>
+          <div id="split" class="split"></div>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi"><div class="label">你的組合・近 10 年年化</div><div class="value" id="mine-irr10">—</div></div>
+          <div class="kpi"><div class="label">近 10 年最大回落</div><div class="value" id="mine-mdd10">—</div></div>
+          <div class="kpi"><div class="label">20 年年化（含 2008 年）</div><div class="value" id="mine-irr20">—</div></div>
+          <div class="kpi"><div class="label">20 年最大回落</div><div class="value" id="mine-mdd20">—</div></div>
+        </div>
+        <p class="hint">
+          參考組合怎麼來的：0050、VOO、VT、QQQM 每 10% 一格的 286 種組合裡，四個期間排名最穩定的是 50/20/30（近 10 年年化
+          <span data-bt="回測最佳 50/20/30|10|irr|pct">—</span>）；參考組合把一部分 QQQM 換成 VOO，因為 0050 本身大多是電子股，QQQM 再加重科技，等於把過去 20
+          年最賺的產業押得更重，回測只少一點點報酬。從這麼多組合挑出來，一定有運氣成分。
+        </p>
+      </article>
+
+      <article id="catchup" class="card">
+        <h2>補齊進度：美股追上 0050</h2>
+        <p class="hint">已經有很多 0050 時是「補齊期」：新的錢 0050 只放目標的一半，其餘放美股，不用賣出；追上後改照目標比例。</p>
+        <div id="sharebar" class="bar" role="img"></div>
+        <div class="kpis">
+          <div class="kpi"><div class="label">美股目前占比（目標）</div><div class="value"><span id="us-share">—</span><span class="unit">（<span id="us-target">—</span>）</span></div></div>
+          <div class="kpi"><div class="label">大約多久補齊</div><div class="value" id="parity">—</div></div>
+          <div class="kpi"><div class="label">美股碰到 6 萬美元（遺產稅）</div><div class="value" id="estate">—</div></div>
+        </div>
+        <p class="hint">
+          用中性情境（每年 7%，各檔相同）估算，匯率以 33 計。非美國人持有美國掛牌的 ETF，超過 6 萬美元的部分有美國遺產稅；接近時，新的美股扣款可以改成台灣掛牌、追蹤同一指數的 ETF。
+        </p>
+      </article>
+
+      <article id="backtest" class="card">
+        <h2>回測：每月 2.5 萬，扣款到 <span id="asof-month">—</span></h2>
+        <p class="hint">格子裡是期末市值（萬元），下面小字是年化報酬（考慮每次投入時間的報酬率）。「你的組合」依你的每月金額換算，其他列以 2.5 萬計。</p>
+        <div class="table-wrap">
+          <table class="bt">
+            <thead>
+              <tr><th scope="col">標的</th><th scope="col" class="num">5 年</th><th scope="col" class="num">10 年</th><th scope="col" class="num">15 年</th><th scope="col" class="num">20 年</th></tr>
+            </thead>
+            <tbody id="bt-body"></tbody>
+          </table>
+        </div>
+        <p class="hint">
+          粗體是該期間最高（不含你的組合）。0050 在 5～15 年最好、QQQ／QQQM 在 20 年最好：剛好是台積電和美國科技股大漲的 20 年，未來不一定重演。QQQ 和 QQQM 追蹤同一個指數，QQQM 費用較低、一股較便宜，定期定額多半選 QQQM。
+        </p>
+      </article>
+
+      <article id="risk" class="card">
+        <div class="row">
+          <h2>報酬和跌幅放在一起看</h2>
+          <select id="risk-years" aria-label="回測期間">
+            <option value="5">近 5 年</option>
+            <option value="10" selected>近 10 年</option>
+            <option value="15">近 15 年</option>
+            <option value="20">近 20 年（含 2008）</option>
+          </select>
+        </div>
+        <p class="hint">越往左上越好：年化高、最大回落小。最大回落是持股價值從高點跌下來最深的一次（不受每月加碼影響）。</p>
+        <div id="scatter" class="chart" role="img" aria-label="各標的年化報酬與最大回落的散布圖"></div>
+        <ul id="scatter-legend" class="legend"></ul>
+      </article>
+
+      <article id="path" class="card">
+        <h2>參考組合過去 20 年：一路投入的帳面</h2>
+        <p class="hint">
+          從 2007 年開始扣款，才兩年就碰到金融海嘯：帳面最多虧 <span data-bt="參考組合 50/30/20|20|worst_paper_loss|pct0">—</span>（<span data-bt="參考組合 50/30/20|20|worst_month|text">—</span>），繼續扣款到
+          <span data-bt="參考組合 50/30/20|20|back_month|text">—</span> 回本。最後投入 <span data-bt="參考組合 50/30/20|20|invested_wan|wan">—</span>，市值
+          <span data-bt="參考組合 50/30/20|20|value_wan|wan">—</span>。
+        </p>
+        <div id="path-chart" class="chart" role="img" aria-label="參考組合 20 年的市值與投入本金走勢"></div>
+        <ul class="legend"><li><i data-color="1"></i>市值</li><li><i class="dash"></i>投入本金</li></ul>
+      </article>
+
+      <article id="future" class="card">
+        <h2>接下來：從現在的持股加上每月投入</h2>
+        <p class="hint">
+          這不是預測。參考組合過去 20 年的年化是 <span data-bt="參考組合 50/30/20|20|irr|pct">—</span>，那是台積電與美國科技股大漲的少見年代；這裡改用較保守的長期假設：每年 4%、7%、10%。
+        </p>
+        <div id="future-chart" class="chart" role="img" aria-label="三種年報酬假設下的市值試算"></div>
+        <ul class="legend"><li><i data-color="2"></i>樂觀 10%</li><li><i data-color="1"></i>中性 7%</li><li><i data-color="3"></i>保守 4%</li><li><i class="dash"></i>投入本金（含現有持股）</li></ul>
+        <div class="table-wrap">
+          <table class="bt">
+            <thead>
+              <tr><th scope="col">幾年後</th><th scope="col" class="num">投入本金</th><th scope="col" class="num">保守 4%</th><th scope="col" class="num">中性 7%</th><th scope="col" class="num">樂觀 10%</th></tr>
+            </thead>
+            <tbody id="future-body"></tbody>
+          </table>
+        </div>
+        <p class="hint">單位：萬元（名目值），投入本金含現有持股。任何一條線都可能在中途遇到像 2008 年那樣的大跌；最後的金額取決於大跌時有沒有繼續扣款。</p>
+      </article>
+
+      <article id="retire" class="card">
+        <h2>退休提領：GK 動態提領</h2>
+        <p class="hint">GK（Guyton-Klinger）規則：每年依資產漲跌調整領多少，跌深時少領一點、漲多時多領一點，讓錢比較不會提早用完。</p>
+        <div class="form">
+          <label class="field"><span class="label">幾年後退休</span><input id="in-years" type="number" min="1" max="40" step="1" inputmode="numeric" /></label>
+          <label class="field"><span class="label">每年要從投資領多少（今天的幣值，萬元）</span><input id="in-spend" type="number" min="1" max="500" step="1" inputmode="numeric" /></label>
+          <label class="field"><span class="label">通膨（每年 %）</span><input id="in-inflation" type="number" min="0" max="6" step="0.5" inputmode="decimal" /></label>
+          <label class="field">
+            <span class="label">退休時的資產用哪個情境</span>
+            <select id="in-scenario">
+              <option value="conservative">保守 4%</option>
+              <option value="base">中性 7%</option>
+              <option value="optimistic">樂觀 10%</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint">勞保年金、勞退的部分先扣掉，這裡只填要靠投資補的金額。</p>
+        <div class="kpis">
+          <div class="kpi"><div class="label">退休時資產</div><div class="value" id="gk-p0">—</div></div>
+          <div class="kpi"><div class="label">第一年提領（退休當時的幣值）</div><div class="value" id="gk-w0">—</div></div>
+          <div class="kpi"><div class="label">起始提領率</div><div class="value" id="gk-iwr">—</div></div>
+          <div class="kpi"><div class="label">防禦水庫（3 年的提領額）</div><div class="value" id="gk-reservoir">—</div></div>
+        </div>
+        <p class="hint">
+          上下限：提領率超過 <b id="gk-upper">—</b> 那年少領 10%，低於 <b id="gk-lower">—</b> 那年多領 10%。
+          <span data-iwr="low" hidden>起始提領率很低：資產遠超過需要，上下限很少會被碰到。</span><span data-iwr="mid" hidden>起始提領率在常見的 3～4.5% 之間。</span><span data-iwr="high" hidden>起始提領率偏高：要多存一點、晚一點退休，或少領一點。</span>
+        </p>
+
+        <h3>壓力測試：退休第一年就大跌</h3>
+        <p class="hint">
+          假設退休後整體資產（股債約 6:4）第 1 年 −25%、第 2 年 +15%、第 3 年 +8%、之後每年 5%。比較每年照通膨固定領，和用 GK 規則調整：GK 的線往下一階，是那年提領率碰到上限、少領 10%；往上一階是碰到下限、多領 10%。
+        </p>
+        <div id="gk-chart" class="chart" role="img" aria-label="壓力情境下每年提領金額：GK 與固定提領"></div>
+        <ul class="legend"><li><i data-color="1"></i>GK 每年提領</li><li><i data-color="2"></i>固定提領（照通膨）</li></ul>
+        <div class="kpis">
+          <div class="kpi"><div class="label">GK：最少的一年領</div><div class="value" id="gk-min">—</div></div>
+          <div class="kpi"><div class="label">30 年後剩下：GK</div><div class="value" id="gk-left">—</div></div>
+          <div class="kpi"><div class="label">30 年後剩下：固定提領</div><div class="value" id="fixed-left">—</div></div>
+        </div>
+
+        <h3>退休後每年 1 月做一次</h3>
+        <ol class="steps">
+          <li><b>算今年領多少</b>：去年的金額 × (1 + 通膨)；去年資產報酬是負的，今年不調漲。</li>
+          <li><b>看上下限</b>：今年金額 ÷ 目前資產，超過上限少領 10%、低於下限多領 10%。退休最後 15 年不用少領的規則。</li>
+          <li><b>決定從哪裡領</b>：股票漲過目標比例，就賣多出來的股票並補滿防禦水庫；股票跌、低於目標，就從防禦水庫領，不賣股票。</li>
+          <li><b>調回目標比例</b>：退休前 5～10 年開始，新的錢慢慢改放債券與現金，建立約 3 年提領額的防禦水庫。</li>
+        </ol>
+      </article>
+
+      <article id="steps" class="card">
+        <h2>怎麼做</h2>
+        <ol class="steps">
+          <li><b>照「這個月怎麼扣」設定自動扣款</b>：有多的錢，加在目前低於目標比例的那一檔，不用賣出就能維持比例。</li>
+          <li><b>大跌時不停扣</b>：參考組合 20 年的回測裡帳面曾虧 <span data-bt="參考組合 50/30/20|20|worst_paper_loss|pct0">—</span>，是繼續扣款才回本。最大的風險不是選錯標的，而是在低點停扣或賣出。</li>
+          <li><b>能承受的回落要靠現金守</b>：全部買股票的組合在 2008 年都跌超過一半（參考組合 <span data-bt="參考組合 50/30/20|20|max_drawdown|pct0">—</span>）。能承受的回落比這小，就另外留一部分現金或短期債券，不跟著扣款。</li>
+          <li><b>VT 和 VOO 選一個就好</b>：VT 裡面約六成是美股，兩檔都買等於重複；VT 平常起伏較小，但大跌時跌得一樣深，好處是不押美國。選定後長期扣，不要來回換。</li>
+        </ol>
+      </article>
+
+      <details class="notes">
+        <summary>計算方式與限制</summary>
+        <ul>
+          <li>每月 6 日（遇假日順延）扣款，依比例分到各檔，不賣出、不再平衡；期末以 <span id="asof">—</span> 的價格計算，不扣賣出成本。回測以每月 2.5 萬計算，其他金額等比例換算（年化與回落不變）。</li>
+          <li>美股 ETF 以台幣計：台灣當天用美國前一個交易日的收盤 × 當天匯率；股利先扣 30% 美國預扣稅再投入。買進成本 0.15%（複委託手續費與換匯價差的估計）。</li>
+          <li>0050 股利全部再投入，手續費 0.1425% 打 6 折；台灣的股利所得稅與二代健保依個人情況，沒有計入。</li>
+          <li>QQQM（2020-10 上市）之前用 QQQ 扣 0.05%／年；VOO（2010-09 上市）之前用 SPY 加 0.0645%／年；VT（2008-06 上市）之前用 VTI 45%＋EFA 45%＋EEM 10%。</li>
+          <li>比例以 10% 為一格（286 種組合事先算好，QQQ 併入 QQQM），回測假設一開始就是這個比例；補齊期沒有回測。</li>
+          <li>未來情境、補齊時間與退休提領都用固定報酬的假設，各檔報酬相同，沒有考慮退休前改放債券後報酬變低；金額是名目值。</li>
+          <li>GK 規則依 Guyton 與 Klinger（2006）：通膨調整（負報酬的下一年不調漲）、上限（超過起始提領率 1.2 倍少領 10%，最後 15 年不適用）、下限（低於 0.8 倍多領 10%）。</li>
+          <li>資料：0050 與匯率來自 FinMind，美股 ETF 來自 Yahoo Finance；這裡只放算好的回測結果，不提供原始行情。</li>
+        </ul>
+      </details>
+
+      <footer class="foot">
+        <p><b>免責聲明</b>：回測只代表過去，不保證未來。本頁是一般性的研究參考與試算工具，不構成任何投資建議，也不針對個人的財務狀況；投資前請自行判斷，必要時諮詢合格的專業人士。</p>
+        <p>資料至 <span id="asof-foot">—</span>。圖表使用 <a href="https://d3js.org/">D3</a>（ISC 授權）。</p>
+      </footer>
+    </main>
+
+    <script src="vendor/d3.min.js"></script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
