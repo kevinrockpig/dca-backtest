@@ -12,7 +12,7 @@
 |---|---|
 | `index.html`、`style.css` | 頁面與樣式（淺色／深色） |
 | `app.js` | 讀設定、填數字、畫圖（D3） |
-| `dca.js` | 計算：本月扣款、補齊期、你的組合、未來情境、GK 退休提領 |
+| `dca.js` | 計算：本月扣款（美股可換成美元下單）、補齊期、你的組合、未來情境、GK 退休提領 |
 | `data/dca.json` | 回測結果（只有算好的結果，不含原始行情） |
 | `vendor/d3.min.js` | D3 v7.9.0（ISC 授權，見 `vendor/d3.LICENSE`） |
 | `tests/dca.test.mjs` | 計算的測試 |

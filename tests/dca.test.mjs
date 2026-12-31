@@ -11,6 +11,7 @@ import {
   monthlyPlan,
   myBacktest,
   normalizeSettings,
+  usdOrders,
   weightsTotal,
 } from '../dca.js'
 
@@ -121,5 +122,36 @@ describe('gkSimulation', () => {
     const r = gkSimulation(s, Array(30).fill(0.12))
     expect(r.rows.some((x, i) => i > 0 && x.gk > r.rows[i - 1].gk * 1.05)).toBe(true)
     expect(r.fixedDepletedYear).toBeNull()
+  })
+})
+
+describe('美股填美元', () => {
+  it('幣別與匯率不合理時用預設', () => {
+    const s = normalizeSettings({ currency: 'JPY', fx: 3 })
+    expect(s.currency).toBe('TWD')
+    expect(s.fx).toBe(DCA_DEFAULTS.fx)
+    expect(normalizeSettings({ currency: 'USD', fx: 32.5 }).fx).toBe(32.5)
+  })
+
+  it('每檔四捨五入到 10 美元，列出約當台幣、105% 圈存與合計差額', () => {
+    const s = settings({ monthly: 25000, hold0050: 636000, holdUS: 25000, currency: 'USD', fx: 32 })
+    const o = usdOrders(monthlyPlan(s), s)
+    // VOO 11,300 元 ÷ 32 = 353 美元 → 350；QQQM 7,500 元 ÷ 32 = 234 美元 → 230
+    expect(o.rows.map((r) => [r.name, r.usd, r.twd, r.hold])).toEqual([
+      ['VOO', 350, 11200, 11760],
+      ['QQQM', 230, 7360, 7728],
+    ])
+    expect(o.total).toBe(6300 + 11200 + 7360)
+    expect(o.diff).toBe(o.total - 25000)
+  })
+
+  it('金額很小時至少 10 美元', () => {
+    const s = settings({ monthly: 1000, locked: false, w0050: 90, wVOO: 10, wQQQM: 0, currency: 'USD', fx: 33 })
+    expect(usdOrders(monthlyPlan(s), s).rows).toEqual([{ key: 'wVOO', name: 'VOO', usd: 10, twd: 330, hold: 347 }])
+  })
+
+  it('遺產稅門檻依匯率換算', () => {
+    const base = { monthly: 25000, hold0050: 636000, holdUS: 25000 }
+    expect(catchupMonths(settings({ ...base, fx: 30 })).estate).toBeLessThan(catchupMonths(settings({ ...base, fx: 36 })).estate)
   })
 })

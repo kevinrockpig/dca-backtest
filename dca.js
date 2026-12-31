@@ -23,6 +23,9 @@ export const STRESS_RETURNS = [-0.25, 0.15, 0.08, ...Array(27).fill(0.05)]
 export const USD_TWD = 33
 export const ESTATE_LIMIT_USD = 60000
 export const RESERVOIR_YEARS = 3
+// 複委託定期定額（例如豐存美股）的金額以美元輸入：最低 10 美元、每 10 美元一級；台幣交割先圈存「美元金額 × 匯率 × 105%」，多的退回
+export const US_STEP = 10
+export const TWD_HOLD = 1.05
 // GK（Guyton-Klinger）：提領率超過起始的 1.2 倍少領 10%（最後 15 年不適用）、低於 0.8 倍多領 10%
 export const GK = { upper: 1.2, lower: 0.8, cut: 0.1, raise: 0.1, noCutLastYears: 15 }
 
@@ -36,6 +39,8 @@ export const DCA_DEFAULTS = {
   spend: 30, // 萬元／年，今天的幣值
   inflation: 2, // %
   scenario: 'conservative',
+  currency: 'TWD', // 美股金額怎麼顯示：TWD 台幣、USD 美元
+  fx: USD_TWD, // 台幣／1 美元
 }
 
 const STORAGE_KEY = 'dca-settings-v1'
@@ -55,6 +60,8 @@ export function normalizeSettings(saved) {
     else s[k] = String(v)
   })
   if (!SCENARIOS.some((x) => x.key === s.scenario)) s.scenario = DCA_DEFAULTS.scenario
+  if (!['TWD', 'USD'].includes(s.currency)) s.currency = DCA_DEFAULTS.currency
+  if (s.fx < 10 || s.fx > 100) s.fx = DCA_DEFAULTS.fx
   if (s.locked) Object.assign(s, REFERENCE_WEIGHTS)
   return s
 }
@@ -99,6 +106,16 @@ export function monthlyPlan(s) {
   }
 }
 
+// 美股換成美元下單：每檔四捨五入到 10 美元（有扣款就至少 10 美元），並列出約當台幣與台幣交割的圈存金額
+export function usdOrders(plan, s) {
+  const rows = DCA_ASSETS.filter((a) => a.key !== 'w0050' && plan[a.amount] > 0).map((a) => {
+    const usd = Math.max(US_STEP, Math.round(plan[a.amount] / s.fx / US_STEP) * US_STEP)
+    return { key: a.key, name: a.name, usd, twd: Math.round(usd * s.fx), hold: Math.round(usd * s.fx * TWD_HOLD) }
+  })
+  const total = plan.m0050 + rows.reduce((sum, r) => sum + r.twd, 0)
+  return { rows, total, diff: total - s.monthly }
+}
+
 export const gridKey = (s) => WEIGHT_KEYS.map((k) => Math.round(s[k] / 10)).join('/')
 
 // 你的組合的回測：從網格取出那一組，金額依每月投入等比例換算（年化、回落不受金額影響）
@@ -132,7 +149,7 @@ export function grow(start, monthly, rate, months) {
 // 補齊與遺產稅門檻的時間（月）：各檔照中性報酬成長；null 為 40 年內不會、0 為已經達到
 export function catchupMonths(s) {
   const g = (1 + rateOf('base')) ** (1 / 12) - 1
-  const limit = USD_TWD * ESTATE_LIMIT_USD
+  const limit = s.fx * ESTATE_LIMIT_USD
   const target0050 = s.w0050 / 100
   const usWeights = s.wVOO + s.wVT + s.wQQQM
   let a = s.hold0050
