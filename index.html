@@ -55,8 +55,12 @@
             <input id="in-hold0050" type="number" min="0" step="1000" inputmode="numeric" />
           </label>
           <label class="field">
-            <span class="label">目前美股市值（VOO、QQQM、VT 合計，元）</span>
+            <span class="label" id="holdUS-label">目前美股市值（VOO、QQQM、VT 合計，元）</span>
             <input id="in-holdUS" type="number" min="0" step="1000" inputmode="numeric" />
+          </label>
+          <label class="field">
+            <span class="label">美元匯率（1 美元換多少台幣）</span>
+            <input id="in-fx" type="number" min="10" max="100" step="0.01" inputmode="decimal" />
           </label>
         </div>
 
@@ -75,8 +79,14 @@
         </div>
 
         <div class="month">
-          <h3>這個月怎麼扣（<span id="phase">—</span>）</h3>
+          <div class="row">
+            <h3>這個月怎麼扣（<span id="phase">—</span>）</h3>
+            <div class="seg" role="group" aria-label="美股金額的幣別">
+              <button type="button" data-currency="TWD">美股填台幣</button><button type="button" data-currency="USD">美股填美元</button>
+            </div>
+          </div>
           <div id="split" class="split"></div>
+          <p id="usd-note" class="hint tight usd-note" hidden></p>
         </div>
 
         <div class="kpis">
@@ -102,7 +112,7 @@
           <div class="kpi"><div class="label">美股碰到 6 萬美元（遺產稅）</div><div class="value" id="estate">—</div></div>
         </div>
         <p class="hint">
-          用中性情境（每年 7%，各檔相同）估算，匯率以 33 計。非美國人持有美國掛牌的 ETF，超過 6 萬美元的部分有美國遺產稅；接近時，新的美股扣款可以改成台灣掛牌、追蹤同一指數的 ETF。
+          用中性情境（每年 7%，各檔相同）估算，匯率以 <span id="fx-text">33</span> 計。非美國人持有美國掛牌的 ETF，超過 6 萬美元的部分有美國遺產稅；接近時，新的美股扣款可以改成台灣掛牌、追蹤同一指數的 ETF。
         </p>
       </article>
 

@@ -12,6 +12,7 @@ import {
   myBacktest,
   normalizeSettings,
   saveSettings,
+  usdOrders,
   weightsTotal,
 } from './dca.js'
 
@@ -37,6 +38,7 @@ const setText = (sel, text) => {
 let data = null
 const state = loadSettings()
 let riskYears = 10
+let lastFx = state.fx // 上一個有效的匯率：美元模式改匯率時，美股持有的美元金額不變
 let saveTimer = null
 
 function save() {
@@ -48,7 +50,9 @@ function save() {
 }
 
 // ---------- 輸入欄 ----------
-const NUMBER_FIELDS = { monthly: '#in-monthly', hold0050: '#in-hold0050', holdUS: '#in-holdUS', years: '#in-years', spend: '#in-spend', inflation: '#in-inflation' }
+// 美股市值另外處理：美元模式時欄位填美元，存下的仍是台幣
+const NUMBER_FIELDS = { monthly: '#in-monthly', hold0050: '#in-hold0050', years: '#in-years', spend: '#in-spend', inflation: '#in-inflation' }
+const usd = () => normalizeSettings(state).currency === 'USD'
 
 function fillInputs() {
   const s = normalizeSettings(state)
@@ -56,6 +60,12 @@ function fillInputs() {
     if (document.activeElement !== $(sel)) $(sel).value = s[k]
   })
   $('#in-monthly-range').value = Math.max(5000, Math.min(50000, s.monthly))
+  const inUS = s.currency === 'USD'
+  if (document.activeElement !== $('#in-holdUS')) $('#in-holdUS').value = inUS ? Math.round(s.holdUS / s.fx) : s.holdUS
+  $('#in-holdUS').step = inUS ? '10' : '1000'
+  setText('#holdUS-label', `目前美股市值（VOO、QQQM、VT 合計，${inUS ? '美元' : '元'}）`)
+  if (document.activeElement !== $('#in-fx')) $('#in-fx').value = s.fx
+  $$('[data-currency]').forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.currency === s.currency)))
   $('#in-scenario').value = s.scenario
   WEIGHT_KEYS.forEach((k) => {
     const el = $(`#in-${k}`)
@@ -85,6 +95,31 @@ function bindInputs() {
     })
     $(sel).addEventListener('blur', fillInputs)
   })
+  $('#in-holdUS').addEventListener('input', () => {
+    if ($('#in-holdUS').value === '') return
+    const v = Number($('#in-holdUS').value)
+    state.holdUS = usd() ? Math.round(v * normalizeSettings(state).fx) : v
+    update()
+  })
+  $('#in-holdUS').addEventListener('blur', fillInputs)
+  $('#in-fx').addEventListener('input', () => {
+    if ($('#in-fx').value === '') return
+    const fx = Number($('#in-fx').value)
+    state.fx = fx
+    if (fx >= 10 && fx <= 100) {
+      if (usd()) state.holdUS = Math.round((state.holdUS / lastFx) * fx)
+      lastFx = fx
+    }
+    update()
+  })
+  $('#in-fx').addEventListener('blur', fillInputs)
+  $$('[data-currency]').forEach((el) =>
+    el.addEventListener('click', () => {
+      state.currency = el.dataset.currency
+      fillInputs()
+      update()
+    }),
+  )
   $('#in-monthly-range').addEventListener('input', () => {
     state.monthly = Number($('#in-monthly-range').value)
     $('#in-monthly').value = state.monthly
@@ -173,25 +208,45 @@ function update(persist = true) {
 
   // 這個月怎麼扣
   setText('#phase', plan.catching ? '補齊期' : '照目標比例')
+  const orders = s.currency === 'USD' ? usdOrders(plan, s) : null
   const split = $('#split')
+  const hintLine = (text) => {
+    const el = document.createElement('div')
+    el.className = 'hint tight'
+    el.textContent = text
+    return el
+  }
   split.replaceChildren(
     ...DCA_ASSETS.filter((a) => plan[a.amount] > 0).map((a) => {
       const box = document.createElement('div')
       box.className = 'slice'
       box.style.borderLeftColor = COLORS[{ w0050: 0, wVOO: 1, wQQQM: 2, wVT: 3 }[a.key]]
+      const order = orders?.rows.find((r) => r.key === a.key)
       const big = document.createElement('div')
       big.className = 'big'
-      big.textContent = `${num(plan[a.amount])} 元`
+      big.textContent = order ? `US$ ${num(order.usd)}` : `${num(plan[a.amount])} 元`
       const name = document.createElement('div')
       name.className = 'name'
       name.textContent = a.name
-      const share = document.createElement('div')
-      share.className = 'hint tight'
-      share.textContent = `占本月 ${pct(plan[a.amount] / s.monthly, 0)}`
-      box.append(big, name, share)
+      box.append(big, name)
+      if (order) box.append(hintLine(`約 ${num(order.twd)} 元・${pct(order.twd / s.monthly, 0)}`), hintLine(`圈存約 ${num(order.hold)} 元`))
+      else box.append(hintLine(`占本月 ${pct(plan[a.amount] / s.monthly, 0)}`))
       return box
     }),
   )
+  const note = $('#usd-note')
+  note.hidden = !orders?.rows.length
+  if (orders?.rows.length) {
+    const gap = orders.diff === 0 ? '剛好等於每月投入' : `比每月投入${orders.diff > 0 ? '多' : '少'} ${num(Math.abs(orders.diff))} 元`
+    const total = document.createElement('b')
+    total.textContent = `合計約 ${num(orders.total)} 元，${gap}`
+    note.replaceChildren(
+      total,
+      `（匯率 ${s.fx}，美股四捨五入到 10 美元）。`,
+      document.createElement('br'),
+      '以永豐豐存美股為例：定額要填美元，最低 10 美元、每 10 美元一級；用台幣交割會先圈存「美元金額 × 匯率 × 105%」，照成交扣款後多的退回，帳戶要放到圈存金額。各家券商規則不同，以券商 APP 為準。',
+    )
+  }
   setText('#mine-irr10', pct(mineBy[10]?.irr))
   setText('#mine-mdd10', pct(mineBy[10]?.max_drawdown, 0))
   setText('#mine-irr20', pct(mineBy[20]?.irr))
@@ -202,6 +257,7 @@ function update(persist = true) {
   setText('#us-share', pct(plan.usShare, 0))
   setText('#us-target', pct(plan.usTarget, 0))
   const c = catchupMonths(s)
+  setText('#fx-text', String(s.fx))
   setText('#parity', monthsText(c.parity))
   setText('#estate', monthsText(c.estate) + (c.estate > 0 ? '後' : ''))
 

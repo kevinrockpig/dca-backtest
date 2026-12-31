@@ -290,13 +290,49 @@ select:disabled {
 
 .split {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
 }
 
 .slice {
   padding-left: 10px;
   border-left: 4px solid var(--accent);
+}
+
+/* 美股金額幣別：兩個按鈕併成一組，選中的填滿 */
+.seg {
+  display: inline-flex;
+}
+
+.seg button {
+  border-radius: 0;
+}
+
+.seg button:first-child {
+  border-radius: 999px 0 0 999px;
+}
+
+.seg button:last-child {
+  margin-left: -1px;
+  border-radius: 0 999px 999px 0;
+}
+
+.seg button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.month > .row {
+  margin: 8px 0 10px;
+}
+
+.month > .row h3 {
+  margin: 0;
+}
+
+.hint.tight.usd-note {
+  margin-top: 12px;
 }
 
 .big {
